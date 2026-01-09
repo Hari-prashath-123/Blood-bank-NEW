@@ -1,0 +1,119 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}Register - Blood Bank System{% endblock %}
+
+{% block content %}
+<div class="container mt-5 mb-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow">
+                <div class="card-header text-white text-center" style="background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);">
+                    <h3>🩸 Register for Blood Bank System</h3>
+                    <p class="mb-0">Join us in saving lives</p>
+                </div>
+                <div class="card-body p-4">
+                    <form method="post">
+                        {% csrf_token %}
+                        
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="id_username" class="form-label">Username *</label>
+                                <input type="text" name="username" id="id_username" class="form-control" required>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="id_email" class="form-label">Email *</label>
+                                <input type="email" name="email" id="id_email" class="form-control" required>
+                            </div>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="id_first_name" class="form-label">First Name *</label>
+                                <input type="text" name="first_name" id="id_first_name" class="form-control" required>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="id_last_name" class="form-label">Last Name *</label>
+                                <input type="text" name="last_name" id="id_last_name" class="form-control" required>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="id_role" class="form-label">Register As *</label>
+                            <select name="role" id="id_role" class="form-select" required>
+                                <option value="" selected disabled>Choose your role...</option>
+                                <option value="Donor">Donor</option>
+                                <option value="Hospital">Hospital</option>
+                                <option value="BloodBank">Blood Bank</option>
+                            </select>
+                            <small class="form-text text-muted">Choose your role in the system</small>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="id_phone_number" class="form-label">Phone Number</label>
+                            <input type="text" name="phone_number" id="id_phone_number" class="form-control">
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label for="id_address" class="form-label">Address</label>
+                            <textarea name="address" id="id_address" class="form-control" rows="3"></textarea>
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="id_password" class="form-label">Password *</label>
+                                <input type="password" name="password" id="id_password" class="form-control" required>
+                                <small class="form-text text-muted">At least 8 characters</small>
+                            </div>
+                            
+                            <div class="col-md-6 mb-3">
+                                <label for="id_password_confirm" class="form-label">Confirm Password *</label>
+                                <input type="password" name="password_confirm" id="id_password_confirm" class="form-control" required>
+                            </div>
+                        </div>
+                        
+                        <div class="d-grid gap-2 mt-4">
+                            <button type="submit" class="btn btn-danger btn-lg">Register</button>
+                        </div>
+                    </form>
+                    
+                    <hr>
+                    
+                    <div class="text-center">
+                        <p class="mb-0">Already have an account? <a href="{% url 'login' %}" class="text-danger">Login here</a></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .card {
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    
+    .form-control, .form-select {
+        border-radius: 6px;
+        border: 1px solid #d1d5db;
+    }
+    
+    .form-control:focus, .form-select:focus {
+        border-color: #dc2626;
+        box-shadow: 0 0 0 0.2rem rgba(220, 38, 38, 0.25);
+    }
+    
+    .btn-danger {
+        background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+        border: none;
+    }
+    
+    .btn-danger:hover {
+        background: linear-gradient(135deg, #b91c1c 0%, #7f1d1d 100%);
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(220, 38, 38, 0.4);
+    }
+</style>
+{% endblock %}

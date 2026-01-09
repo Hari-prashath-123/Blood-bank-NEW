@@ -1,0 +1,14 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}Create Blood Request{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+  <h2>Create Blood Request</h2>
+  {% if form %}
+    {{ form.as_p }}
+  {% else %}
+    <p>No form provided.</p>
+  {% endif %}
+</div>
+{% endblock %}

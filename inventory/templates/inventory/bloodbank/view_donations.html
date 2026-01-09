@@ -1,0 +1,16 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}View Donations{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+  <h2>Donations</h2>
+  <ul>
+    {% for d in donations %}
+      <li>{{ d.donor }} — {{ d.blood_group }} — {{ d.units_donated }} units</li>
+    {% empty %}
+      <li>No donations recorded.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

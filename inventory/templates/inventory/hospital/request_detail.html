@@ -1,0 +1,13 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}Request Detail{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+  <h2>Request Detail</h2>
+  <p>Hospital: {{ request.hospital }}</p>
+  <p>Blood Group: {{ request.blood_group }}</p>
+  <p>Units: {{ request.units_needed }}</p>
+  <p>Status: {{ request.status }}</p>
+</div>
+{% endblock %}

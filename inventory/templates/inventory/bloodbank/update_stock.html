@@ -1,0 +1,13 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}Update Blood Stock{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+  <h2>Update Blood Stock</h2>
+  <p>Update form for inventory item: {{ inventory.id }}</p>
+  {% if form %}
+    {{ form.as_p }}
+  {% endif %}
+</div>
+{% endblock %}

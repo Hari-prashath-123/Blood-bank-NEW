@@ -1,0 +1,14 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}Record Donation{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+  <h2>Record Donation</h2>
+  {% if form %}
+    {{ form.as_p }}
+  {% else %}
+    <p>No form provided.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}Nearby Blood Banks{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+  <h2>Nearby Blood Banks</h2>
+  <ul>
+    {% for b in blood_banks %}
+      <li>{{ b.blood_bank_name }} — ({{ b.latitude }}, {{ b.longitude }})</li>
+    {% empty %}
+      <li>No nearby banks found.</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

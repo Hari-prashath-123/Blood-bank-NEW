@@ -1,0 +1,599 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Track Blood Requests - Hospital Dashboard</title>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+            position: relative;
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+        
+        .back-btn {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            padding: 10px 25px;
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: 2px solid white;
+            border-radius: 25px;
+            text-decoration: none;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+        
+        .back-btn:hover {
+            background: white;
+            color: #3b82f6;
+        }
+        
+        .stats-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            padding: 30px;
+            background: #f8f9fa;
+        }
+        
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            text-align: center;
+            transition: transform 0.3s ease;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .stat-card h3 {
+            font-size: 2em;
+            margin-bottom: 5px;
+        }
+        
+        .stat-card.pending h3 { color: #f59e0b; }
+        .stat-card.approved h3 { color: #10b981; }
+        .stat-card.delivered h3 { color: #3b82f6; }
+        .stat-card.rejected h3 { color: #ef4444; }
+        
+        .filters {
+            padding: 20px 30px;
+            background: white;
+            border-bottom: 2px solid #f0f0f0;
+        }
+        
+        .filter-btns {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        
+        .filter-btn {
+            padding: 10px 25px;
+            border: 2px solid #ddd;
+            background: white;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            text-decoration: none;
+            color: #666;
+        }
+        
+        .filter-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+        }
+        
+        .filter-btn.active {
+            background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+            color: white;
+            border-color: transparent;
+        }
+        
+        .requests-section {
+            padding: 30px;
+        }
+        
+        .request-card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .request-card:hover {
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+            transform: translateY(-2px);
+        }
+        
+        .request-card.emergency {
+            border-left: 5px solid #ef4444;
+        }
+        
+        .emergency-badge {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: #ef4444;
+            color: white;
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.9em;
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .request-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+        
+        .request-info h3 {
+            color: #333;
+            font-size: 1.5em;
+            margin-bottom: 5px;
+        }
+        
+        .request-info p {
+            color: #666;
+            margin: 5px 0;
+        }
+        
+        .request-id {
+            color: #999;
+            font-size: 0.9em;
+        }
+        
+        .blood-group-badge {
+            display: inline-block;
+            padding: 10px 25px;
+            border-radius: 25px;
+            font-weight: bold;
+            font-size: 1.5em;
+            margin: 10px 0;
+        }
+        
+        .blood-group-badge.A-pos { background: #ffebee; color: #c62828; }
+        .blood-group-badge.B-pos { background: #e3f2fd; color: #1565c0; }
+        .blood-group-badge.O-pos { background: #e8f5e9; color: #2e7d32; }
+        .blood-group-badge.AB-pos { background: #fff3e0; color: #e65100; }
+        .blood-group-badge.A-neg { background: #fce4ec; color: #ad1457; }
+        .blood-group-badge.B-neg { background: #e1f5fe; color: #0277bd; }
+        .blood-group-badge.O-neg { background: #f3e5f5; color: #6a1b9a; }
+        .blood-group-badge.AB-neg { background: #fff8e1; color: #f57f17; }
+        
+        /* GPRS Real-Time Tracking Progress Bar */
+        .tracking-section {
+            margin-top: 20px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+        }
+        
+        .tracking-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+        
+        .tracking-title {
+            font-weight: 600;
+            color: #333;
+            font-size: 1.1em;
+        }
+        
+        .last-updated {
+            color: #666;
+            font-size: 0.9em;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .last-updated .icon {
+            animation: spin 2s linear infinite;
+        }
+        
+        @keyframes spin {
+            100% { transform: rotate(360deg); }
+        }
+        
+        .progress-container {
+            position: relative;
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 20px 0;
+        }
+        
+        .progress-bar {
+            height: 100%;
+            border-radius: 10px;
+            transition: width 0.5s ease, background 0.5s ease;
+            position: relative;
+        }
+        
+        .progress-bar.pending {
+            width: 25%;
+            background: linear-gradient(90deg, #fbbf24, #f59e0b);
+        }
+        
+        .progress-bar.processing {
+            width: 50%;
+            background: linear-gradient(90deg, #60a5fa, #3b82f6);
+        }
+        
+        .progress-bar.approved {
+            width: 75%;
+            background: linear-gradient(90deg, #34d399, #10b981);
+        }
+        
+        .progress-bar.dispatched {
+            width: 90%;
+            background: linear-gradient(90deg, #a78bfa, #8b5cf6);
+            animation: shimmer 2s infinite;
+        }
+        
+        .progress-bar.delivered {
+            width: 100%;
+            background: linear-gradient(90deg, #34d399, #059669);
+        }
+        
+        .progress-bar.rejected {
+            width: 25%;
+            background: linear-gradient(90deg, #f87171, #ef4444);
+        }
+        
+        @keyframes shimmer {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        
+        .progress-stages {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+            position: relative;
+        }
+        
+        .stage {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            flex: 1;
+            position: relative;
+        }
+        
+        .stage-dot {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #e0e0e0;
+            border: 3px solid white;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            z-index: 2;
+            transition: all 0.3s ease;
+        }
+        
+        .stage.active .stage-dot {
+            transform: scale(1.3);
+        }
+        
+        .stage.pending .stage-dot { background: #f59e0b; }
+        .stage.processing .stage-dot { background: #3b82f6; }
+        .stage.approved .stage-dot { background: #10b981; }
+        .stage.dispatched .stage-dot { background: #8b5cf6; }
+        .stage.delivered .stage-dot { background: #059669; }
+        .stage.rejected .stage-dot { background: #ef4444; }
+        
+        .stage-label {
+            margin-top: 8px;
+            font-size: 0.85em;
+            color: #666;
+            font-weight: 600;
+            text-align: center;
+        }
+        
+        .stage.active .stage-label {
+            color: #333;
+            font-weight: bold;
+        }
+        
+        .request-details {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .detail-item {
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            border-left: 4px solid #3b82f6;
+        }
+        
+        .detail-label {
+            font-size: 0.9em;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        
+        .detail-value {
+            font-size: 1.1em;
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .no-requests {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+        
+        .no-requests h3 {
+            font-size: 2em;
+            margin-bottom: 10px;
+        }
+        
+        .action-btn {
+            padding: 10px 25px;
+            background: #3b82f6;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            text-decoration: none;
+            display: inline-block;
+            transition: all 0.3s ease;
+        }
+        
+        .action-btn:hover {
+            background: #2563eb;
+            transform: translateY(-2px);
+        }
+        
+        .action-btn.danger {
+            background: #ef4444;
+        }
+        
+        .action-btn.danger:hover {
+            background: #dc2626;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <a href="{% url 'hospital_dashboard' %}" class="back-btn">← Back to Dashboard</a>
+            <h1>🚑 Track Blood Requests</h1>
+            <p>{{ hospital.name }} - Real-Time GPRS Tracking</p>
+        </div>
+        
+        <!-- Statistics -->
+        <div class="stats-container">
+            <div class="stat-card pending">
+                <h3>{{ pending_count }}</h3>
+                <p>Pending</p>
+            </div>
+            <div class="stat-card approved">
+                <h3>{{ approved_count }}</h3>
+                <p>Approved</p>
+            </div>
+            <div class="stat-card delivered">
+                <h3>{{ delivered_count }}</h3>
+                <p>Delivered</p>
+            </div>
+            <div class="stat-card rejected">
+                <h3>{{ rejected_count }}</h3>
+                <p>Rejected</p>
+            </div>
+        </div>
+        
+        <!-- Filters -->
+        <div class="filters">
+            <div class="filter-btns">
+                <a href="?status=all" class="filter-btn {% if status_filter == 'all' %}active{% endif %}">All Requests</a>
+                <a href="?status=pending" class="filter-btn {% if status_filter == 'pending' %}active{% endif %}">Pending</a>
+                <a href="?status=approved" class="filter-btn {% if status_filter == 'approved' %}active{% endif %}">Approved</a>
+                <a href="?status=delivered" class="filter-btn {% if status_filter == 'delivered' %}active{% endif %}">Delivered</a>
+                <a href="?status=rejected" class="filter-btn {% if status_filter == 'rejected' %}active{% endif %}">Rejected</a>
+            </div>
+        </div>
+        
+        <!-- Requests List -->
+        <div class="requests-section">
+            {% if requests %}
+                {% for request in requests %}
+                <div class="request-card {% if request.is_emergency %}emergency{% endif %}">
+                    {% if request.is_emergency %}
+                    <div class="emergency-badge">🚨 EMERGENCY</div>
+                    {% endif %}
+                    
+                    <div class="request-header">
+                        <div class="request-info">
+                            <h3>{{ request.blood_bank.name }}</h3>
+                            <p class="request-id">Request ID: #{{ request.id }}</p>
+                            <p>📍 {{ request.blood_bank.address }}</p>
+                            <p>📞 {{ request.blood_bank.phone }}</p>
+                            <span class="blood-group-badge {{ request.blood_group|cut:'+' }}-{{ request.blood_group|slice:"-1"|cut:'-' }}">
+                                {{ request.blood_group }}
+                            </span>
+                            <p><strong>Units Requested:</strong> {{ request.units_needed }}</p>
+                        </div>
+                    </div>
+                    
+                    <!-- GPRS Real-Time Tracking -->
+                    <div class="tracking-section">
+                        <div class="tracking-header">
+                            <div class="tracking-title">📡 Real-Time GPRS Tracking</div>
+                            <div class="last-updated">
+                                <span class="icon">🔄</span>
+                                <span>Last Updated: 
+                                    {% if request.status == 'Delivered' and request.delivered_date %}
+                                        {{ request.delivered_date|date:"M d, Y h:i A" }}
+                                    {% elif request.status == 'Approved' and request.approved_date %}
+                                        {{ request.approved_date|date:"M d, Y h:i A" }}
+                                    {% else %}
+                                        {{ request.requested_date|date:"M d, Y h:i A" }}
+                                    {% endif %}
+                                </span>
+                            </div>
+                        </div>
+                        
+                        <!-- Progress Bar -->
+                        <div class="progress-container">
+                            <div class="progress-bar 
+                                {% if request.status == 'Pending' %}pending
+                                {% elif request.status == 'Approved' %}approved dispatched
+                                {% elif request.status == 'Delivered' %}delivered
+                                {% elif request.status == 'Rejected' %}rejected
+                                {% endif %}">
+                            </div>
+                        </div>
+                        
+                        <!-- Progress Stages -->
+                        <div class="progress-stages">
+                            <div class="stage pending {% if request.status == 'Pending' %}active{% endif %}">
+                                <div class="stage-dot"></div>
+                                <div class="stage-label">Pending</div>
+                            </div>
+                            <div class="stage processing {% if request.status == 'Approved' or request.status == 'Delivered' %}active{% endif %}">
+                                <div class="stage-dot"></div>
+                                <div class="stage-label">Processing</div>
+                            </div>
+                            <div class="stage dispatched {% if request.status == 'Approved' or request.status == 'Delivered' %}active{% endif %}">
+                                <div class="stage-dot"></div>
+                                <div class="stage-label">Dispatched</div>
+                            </div>
+                            <div class="stage delivered {% if request.status == 'Delivered' %}active{% endif %}">
+                                <div class="stage-dot"></div>
+                                <div class="stage-label">Delivered</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Request Details -->
+                    <div class="request-details">
+                        <div class="detail-item">
+                            <div class="detail-label">Requested Date</div>
+                            <div class="detail-value">{{ request.requested_date|date:"M d, Y h:i A" }}</div>
+                        </div>
+                        {% if request.approved_date %}
+                        <div class="detail-item">
+                            <div class="detail-label">Approved Date</div>
+                            <div class="detail-value">{{ request.approved_date|date:"M d, Y h:i A" }}</div>
+                        </div>
+                        {% endif %}
+                        {% if request.delivered_date %}
+                        <div class="detail-item">
+                            <div class="detail-label">Delivered Date</div>
+                            <div class="detail-value">{{ request.delivered_date|date:"M d, Y h:i A" }}</div>
+                        </div>
+                        {% endif %}
+                        {% if request.reason %}
+                        <div class="detail-item" style="grid-column: 1 / -1;">
+                            <div class="detail-label">Reason</div>
+                            <div class="detail-value">{{ request.reason }}</div>
+                        </div>
+                        {% endif %}
+                        {% if request.remarks %}
+                        <div class="detail-item" style="grid-column: 1 / -1;">
+                            <div class="detail-label">Remarks from Blood Bank</div>
+                            <div class="detail-value">{{ request.remarks }}</div>
+                        </div>
+                        {% endif %}
+                    </div>
+                    
+                    <!-- Actions -->
+                    {% if request.status == 'Pending' %}
+                    <div style="margin-top: 20px;">
+                        <a href="{% url 'cancel_blood_request' request.id %}" 
+                           class="action-btn danger"
+                           onclick="return confirm('Are you sure you want to cancel this request?')">
+                            Cancel Request
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="no-requests">
+                    <h3>📭 No Requests Found</h3>
+                    <p>You haven't made any blood requests yet.</p>
+                    <a href="{% url 'search_blood_inventory' %}" class="action-btn" style="margin-top: 20px;">
+                        Search Blood Inventory
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+    
+    <script>
+        // Auto-refresh page every 30 seconds to simulate real-time updates
+        setTimeout(function() {
+            location.reload();
+        }, 30000);
+    </script>
+</body>
+</html>

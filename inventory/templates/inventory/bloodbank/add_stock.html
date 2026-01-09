@@ -1,0 +1,13 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}Add Blood Stock{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+  <h2>Add Blood Stock</h2>
+  <p>Form will appear here.</p>
+  {% if form %}
+    {{ form.as_p }}
+  {% endif %}
+</div>
+{% endblock %}

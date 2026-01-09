@@ -1,0 +1,16 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}View Requests{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+  <h2>Incoming Requests</h2>
+  <ul>
+    {% for req in requests %}
+      <li>{{ req.hospital }} — {{ req.blood_group }} ({{ req.units_needed }} units) — {{ req.status }}</li>
+    {% empty %}
+      <li>No requests</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

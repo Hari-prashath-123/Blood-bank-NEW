@@ -1,0 +1,20 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}Hospital Dashboard{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+  <div class="row">
+    <div class="col-12">
+      <div class="card shadow">
+        <div class="card-body">
+          <h1 class="h3">Hospital Dashboard</h1>
+          <p>Welcome, {{ user.username }}. Search for blood, create requests, and track deliveries from here.</p>
+          <hr>
+          <p><strong>Recent requests:</strong> {{ recent_requests|length }} ({{ pending_requests }} pending)</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

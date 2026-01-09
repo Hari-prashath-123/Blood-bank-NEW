@@ -1,0 +1,448 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Donor Dashboard - Blood Bank System</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+          crossorigin=""/>
+    
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{% static 'inventory/css/style.css' %}">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .header p {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+        
+        .stats-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            padding: 30px;
+            background: #f8f9fa;
+        }
+        
+        .stat-card {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            text-align: center;
+            transition: transform 0.3s ease;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .stat-card h3 {
+            color: #667eea;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .stat-card p {
+            color: #666;
+            font-size: 1.1em;
+        }
+        
+        .search-section {
+            padding: 30px;
+            background: white;
+        }
+        
+        .search-section h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.8em;
+        }
+        
+        .search-form {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+        
+        .search-input {
+            flex: 1;
+            min-width: 200px;
+            padding: 15px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            font-size: 1em;
+            transition: border-color 0.3s ease;
+        }
+        
+        .search-input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .search-btn {
+            padding: 15px 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.3s ease;
+        }
+        
+        .search-btn:hover {
+            transform: scale(1.05);
+        }
+        
+        .map-container {
+            height: 500px;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        
+        #map {
+            height: 100%;
+            width: 100%;
+        }
+        
+        .donations-section {
+            padding: 30px;
+            background: #f8f9fa;
+        }
+        
+        .donations-section h2 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.8em;
+        }
+        
+        .donations-table {
+            width: 100%;
+            background: white;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        
+        .donations-table table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        
+        .donations-table th,
+        .donations-table td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .donations-table th {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: 600;
+        }
+        
+        .donations-table tr:hover {
+            background: #f8f9fa;
+        }
+        
+        .blood-badge {
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+        
+        .blood-badge.A-positive { background: #ffebee; color: #c62828; }
+        .blood-badge.B-positive { background: #e3f2fd; color: #1565c0; }
+        .blood-badge.O-positive { background: #e8f5e9; color: #2e7d32; }
+        .blood-badge.AB-positive { background: #fff3e0; color: #e65100; }
+        .blood-badge.A-negative { background: #fce4ec; color: #ad1457; }
+        .blood-badge.B-negative { background: #e1f5fe; color: #0277bd; }
+        .blood-badge.O-negative { background: #f3e5f5; color: #6a1b9a; }
+        .blood-badge.AB-negative { background: #fff8e1; color: #f57f17; }
+        
+        .no-data {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+            font-size: 1.2em;
+        }
+        
+        .logout-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            padding: 10px 25px;
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: 2px solid white;
+            border-radius: 25px;
+            text-decoration: none;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+        
+        .logout-btn:hover {
+            background: white;
+            color: #667eea;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <a href="{% url 'logout' %}" class="logout-btn">Logout</a>
+            <h1>🩸 Donor Dashboard</h1>
+            <p>Welcome, {{ user.first_name|default:user.username }}!</p>
+        </div>
+        
+        <!-- Statistics -->
+        <div class="stats-container">
+            <div class="stat-card">
+                <h3>{{ total_donations }}</h3>
+                <p>Total Donations</p>
+            </div>
+            <div class="stat-card">
+                <h3>{{ user.donations.last.blood_group|default:"N/A" }}</h3>
+                <p>Blood Group</p>
+            </div>
+            <div class="stat-card">
+                <h3>{{ user.donations.last.next_eligible_date|default:"N/A" }}</h3>
+                <p>Next Eligible Date</p>
+            </div>
+        </div>
+        
+        <!-- Map Search Section -->
+        <div class="search-section">
+            <h2>🗺️ Find Nearest Blood Banks</h2>
+            <form class="search-form" id="searchForm">
+                <input type="text" 
+                       class="search-input" 
+                       id="cityInput" 
+                       placeholder="Enter City (e.g., New York, Mumbai)" 
+                       value="">
+                <input type="text" 
+                       class="search-input" 
+                       id="zipInput" 
+                       placeholder="Enter Zip Code (e.g., 10001)" 
+                       value="">
+                <button type="submit" class="search-btn">🔍 Search</button>
+            </form>
+            
+            <div class="map-container">
+                <div id="map"></div>
+            </div>
+        </div>
+        
+        <!-- Recent Donations -->
+        <div class="donations-section">
+            <h2>📋 Your Recent Donations</h2>
+            {% if donations %}
+            <div class="donations-table">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Blood Bank</th>
+                            <th>Blood Group</th>
+                            <th>Units Donated</th>
+                            <th>Hemoglobin</th>
+                            <th>Next Eligible</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for donation in donations %}
+                        <tr>
+                            <td>{{ donation.donation_date|date:"M d, Y" }}</td>
+                            <td>{{ donation.blood_bank.name }}</td>
+                            <td>
+                                <span class="blood-badge {{ donation.blood_group|cut:'+' }}">
+                                    {{ donation.blood_group }}
+                                </span>
+                            </td>
+                            <td>{{ donation.units_donated }}</td>
+                            <td>{{ donation.hemoglobin_level|default:"N/A" }} g/dL</td>
+                            <td>{{ donation.next_eligible_date|date:"M d, Y" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="no-data">
+                <p>No donation history yet. Start donating to save lives! 💪</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+            crossorigin=""></script>
+    
+    <script>
+        // Initialize blood banks data from Django template
+        const bloodBanks = [
+            {% for bank in all_blood_banks %}
+            {
+                name: "{{ bank.name|escapejs }}",
+                address: "{{ bank.address|escapejs }}",
+                phone: "{{ bank.phone|escapejs }}",
+                email: "{{ bank.email|escapejs }}",
+                lat: {{ bank.latitude }},
+                lng: {{ bank.longitude }},
+                inventory: {
+                    {% for item in bank.inventory.all %}
+                    "{{ item.blood_group }}": {{ item.total_units }},
+                    {% endfor %}
+                }
+            },
+            {% endfor %}
+        ];
+        
+        // Initialize map
+        let map = L.map('map').setView([20.5937, 78.9629], 5); // Default: India center
+        
+        // Add OpenStreetMap tiles
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+        
+        // Custom icon for blood banks
+        const bloodBankIcon = L.icon({
+            iconUrl: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMiIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDMyIDQwIj48cGF0aCBmaWxsPSIjZGMyNjI2IiBkPSJNMTYgMEM5LjM3MyAwIDQgNS4zNzMgNCAxMmMwIDkgMTIgMjggMTIgMjhzMTItMTkgMTItMjhjMC02LjYyNy01LjM3My0xMi0xMi0xMnoiLz48dGV4dCB4PSIxNiIgeT0iMTgiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0id2hpdGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiPis8L3RleHQ+PC9zdmc+',
+            iconSize: [32, 40],
+            iconAnchor: [16, 40],
+            popupAnchor: [0, -40]
+        });
+        
+        // Function to add markers
+        function addMarkers(banks) {
+            // Clear existing markers
+            map.eachLayer(function(layer) {
+                if (layer instanceof L.Marker) {
+                    map.removeLayer(layer);
+                }
+            });
+            
+            if (banks.length === 0) {
+                alert('No blood banks found in this location.');
+                return;
+            }
+            
+            // Add markers for each blood bank
+            banks.forEach(bank => {
+                const marker = L.marker([bank.lat, bank.lng], { icon: bloodBankIcon }).addTo(map);
+                
+                // Create popup content with inventory
+                let inventoryHtml = '<strong>Available Blood:</strong><br>';
+                let hasInventory = false;
+                for (const [bloodGroup, quantity] of Object.entries(bank.inventory)) {
+                    if (quantity > 0) {
+                        inventoryHtml += `${bloodGroup}: ${quantity} units<br>`;
+                        hasInventory = true;
+                    }
+                }
+                if (!hasInventory) {
+                    inventoryHtml += 'No stock available<br>';
+                }
+                
+                const popupContent = `
+                    <div style="font-family: Arial, sans-serif;">
+                        <h3 style="color: #dc2626; margin: 0 0 10px 0;">${bank.name}</h3>
+                        <p style="margin: 5px 0;"><strong>📍 Address:</strong> ${bank.address}</p>
+                        <p style="margin: 5px 0;"><strong>📞 Phone:</strong> ${bank.phone}</p>
+                        <p style="margin: 5px 0;"><strong>✉️ Email:</strong> ${bank.email}</p>
+                        <hr style="margin: 10px 0;">
+                        <div style="font-size: 0.9em;">${inventoryHtml}</div>
+                    </div>
+                `;
+                
+                marker.bindPopup(popupContent);
+            });
+            
+            // Fit map to show all markers
+            if (banks.length > 0) {
+                const group = L.featureGroup(banks.map(bank => 
+                    L.marker([bank.lat, bank.lng])
+                ));
+                map.fitBounds(group.getBounds().pad(0.1));
+            }
+        }
+        
+        // Initial load - show all blood banks
+        addMarkers(bloodBanks);
+        
+        // Handle search form submission
+        document.getElementById('searchForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const city = document.getElementById('cityInput').value.trim().toLowerCase();
+            const zip = document.getElementById('zipInput').value.trim();
+            
+            if (!city && !zip) {
+                // Show all blood banks if no search criteria
+                addMarkers(bloodBanks);
+                return;
+            }
+            
+            // Filter blood banks by city or zip (simple string matching)
+            const filteredBanks = bloodBanks.filter(bank => {
+                const addressLower = bank.address.toLowerCase();
+                const cityMatch = city ? addressLower.includes(city) : true;
+                const zipMatch = zip ? addressLower.includes(zip) : true;
+                return cityMatch && zipMatch;
+            });
+            
+            addMarkers(filteredBanks);
+        });
+    </script>
+</body>
+</html>

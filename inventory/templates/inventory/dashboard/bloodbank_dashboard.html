@@ -1,0 +1,20 @@
+{% extends 'inventory/base.html' %}
+
+{% block title %}Blood Bank Dashboard{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+  <div class="row">
+    <div class="col-12">
+      <div class="card shadow">
+        <div class="card-body">
+          <h1 class="h3">Blood Bank Dashboard</h1>
+          <p>Welcome, {{ user.username }}. Use the sidebar to manage inventory, view requests, and record donations.</p>
+          <hr>
+          <p><strong>Inventory summary:</strong> {{ total_units }} units across {{ inventory_items|length }} records.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
