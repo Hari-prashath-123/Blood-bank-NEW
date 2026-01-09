@@ -412,6 +412,10 @@
                     <span class="status-badge status-{{ item.status|lower|cut:' ' }}">{{ item.status }}</span>
                 </div>
                 <div class="detail-row">
+                    <span class="detail-label">Unit Price:</span>
+                    <span class="detail-value">₹{{ item.unit_price|floatformat:2 }}</span>
+                </div>
+                <div class="detail-row">
                     <span class="detail-label">Batch Number:</span>
                     <span class="detail-value">{{ item.batch_number|default:"N/A" }}</span>
                 </div>

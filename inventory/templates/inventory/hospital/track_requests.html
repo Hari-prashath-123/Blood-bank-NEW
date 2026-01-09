@@ -276,25 +276,24 @@
             background: linear-gradient(90deg, #fbbf24, #f59e0b);
         }
         
-        .progress-bar.processing {
+        .progress-bar.approved {
             width: 50%;
             background: linear-gradient(90deg, #60a5fa, #3b82f6);
         }
-        
-        .progress-bar.approved {
+
+        .progress-bar.onroute {
             width: 75%;
-            background: linear-gradient(90deg, #34d399, #10b981);
+            background: linear-gradient(90deg, #fb923c, #f97316); /* Orange */
         }
-        
-        .progress-bar.dispatched {
-            width: 90%;
-            background: linear-gradient(90deg, #a78bfa, #8b5cf6);
-            animation: shimmer 2s infinite;
+
+        .progress-bar.pending {
+            width: 25%;
+            background: linear-gradient(90deg, #fbbf24, #f59e0b);
         }
-        
+
         .progress-bar.delivered {
             width: 100%;
-            background: linear-gradient(90deg, #34d399, #059669);
+            background: linear-gradient(90deg, #10b981, #059669);
         }
         
         .progress-bar.rejected {
@@ -339,8 +338,8 @@
         
         .stage.pending .stage-dot { background: #f59e0b; }
         .stage.processing .stage-dot { background: #3b82f6; }
-        .stage.approved .stage-dot { background: #10b981; }
-        .stage.dispatched .stage-dot { background: #8b5cf6; }
+        .stage.approved .stage-dot { background: #3b82f6; }
+        .stage.onroute .stage-dot { background: #fb923c; }
         .stage.delivered .stage-dot { background: #059669; }
         .stage.rejected .stage-dot { background: #ef4444; }
         
@@ -465,7 +464,7 @@
         <div class="requests-section">
             {% if requests %}
                 {% for request in requests %}
-                <div class="request-card {% if request.is_emergency %}emergency{% endif %}">
+                <div id="request-{{ request.id }}" class="request-card {% if request.is_emergency %}emergency{% endif %}">
                     {% if request.is_emergency %}
                     <div class="emergency-badge">🚨 EMERGENCY</div>
                     {% endif %}
@@ -503,9 +502,10 @@
                         
                         <!-- Progress Bar -->
                         <div class="progress-container">
-                            <div class="progress-bar 
+                            <div id="progress-{{ request.id }}" class="progress-bar 
                                 {% if request.status == 'Pending' %}pending
-                                {% elif request.status == 'Approved' %}approved dispatched
+                                {% elif request.status == 'Approved' %}approved
+                                {% elif request.status == 'On_Route' %}onroute
                                 {% elif request.status == 'Delivered' %}delivered
                                 {% elif request.status == 'Rejected' %}rejected
                                 {% endif %}">
@@ -518,11 +518,11 @@
                                 <div class="stage-dot"></div>
                                 <div class="stage-label">Pending</div>
                             </div>
-                            <div class="stage processing {% if request.status == 'Approved' or request.status == 'Delivered' %}active{% endif %}">
+                            <div class="stage processing {% if request.status == 'Approved' or request.status == 'On_Route' or request.status == 'Delivered' %}active{% endif %}">
                                 <div class="stage-dot"></div>
                                 <div class="stage-label">Processing</div>
                             </div>
-                            <div class="stage dispatched {% if request.status == 'Approved' or request.status == 'Delivered' %}active{% endif %}">
+                            <div class="stage dispatched {% if request.status == 'On_Route' or request.status == 'Approved' or request.status == 'Delivered' %}active{% endif %}">
                                 <div class="stage-dot"></div>
                                 <div class="stage-label">Dispatched</div>
                             </div>
@@ -565,7 +565,7 @@
                         {% endif %}
                     </div>
                     
-                    <!-- Actions -->
+                        <!-- Actions -->
                     {% if request.status == 'Pending' %}
                     <div style="margin-top: 20px;">
                         <a href="{% url 'cancel_blood_request' request.id %}" 
@@ -573,6 +573,13 @@
                            onclick="return confirm('Are you sure you want to cancel this request?')">
                             Cancel Request
                         </a>
+                    </div>
+                    {% elif request.status == 'On_Route' %}
+                    <div style="margin-top: 20px;">
+                        <form method="post" action="{% url 'confirm_delivery' request.id %}" style="display:inline" class="ajax-form" data-request-id="{{ request.id }}">
+                            {% csrf_token %}
+                            <button type="submit" class="action-btn" style="background: #fb923c;">Confirm Receipt</button>
+                        </form>
                     </div>
                     {% endif %}
                 </div>

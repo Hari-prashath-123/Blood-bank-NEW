@@ -273,6 +273,9 @@
                        value="">
                 <button type="submit" class="search-btn">🔍 Search</button>
             </form>
+            <div id="nearby-list" style="margin-bottom:16px;">
+                <p class="text-muted">Allow location access to see nearby blood banks sorted by distance.</p>
+            </div>
             
             <div class="map-container">
                 <div id="map"></div>
@@ -327,34 +330,42 @@
             crossorigin=""></script>
     
     <script>
-        // Initialize blood banks data from Django template
+        // Build blood banks array from Django context with inventory items and prices
         const bloodBanks = [
             {% for bank in all_blood_banks %}
             {
-                name: "{{ bank.name|escapejs }}",
+                id: {{ bank.id }},
+                name: "{{ bank.blood_bank_name|escapejs }}",
                 address: "{{ bank.address|escapejs }}",
-                phone: "{{ bank.phone|escapejs }}",
+                phone: "{{ bank.phone_number|escapejs }}",
                 email: "{{ bank.email|escapejs }}",
                 lat: {{ bank.latitude }},
                 lng: {{ bank.longitude }},
-                inventory: {
+                inventory_items: [
                     {% for item in bank.inventory.all %}
-                    "{{ item.blood_group }}": {{ item.total_units }},
+                    {
+                        blood_group: "{{ item.blood_group }}",
+                        units: {{ item.total_units }},
+                        unit_price: {{ item.unit_price|default:0 }},
+                        expiry_date: "{{ item.expiry_date }}",
+                        status: "{{ item.status }}",
+                        batch: "{{ item.batch_number|default:'' }}"
+                    },
                     {% endfor %}
-                }
+                ]
             },
             {% endfor %}
         ];
-        
+
         // Initialize map
         let map = L.map('map').setView([20.5937, 78.9629], 5); // Default: India center
-        
+
         // Add OpenStreetMap tiles
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution: '© OpenStreetMap contributors',
             maxZoom: 19
         }).addTo(map);
-        
+
         // Custom icon for blood banks
         const bloodBankIcon = L.icon({
             iconUrl: 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMiIgaGVpZ2h0PSI0MCIgdmlld0JveD0iMCAwIDMyIDQwIj48cGF0aCBmaWxsPSIjZGMyNjI2IiBkPSJNMTYgMEM5LjM3MyAwIDQgNS4zNzMgNCAxMmMwIDkgMTIgMjggMTIgMjhzMTItMTkgMTItMjhjMC02LjYyNy01LjM3My0xMi0xMi0xMnoiLz48dGV4dCB4PSIxNiIgeT0iMTgiIGZvbnQtZmFtaWx5PSJBcmlhbCIgZm9udC1zaXplPSIxOCIgZmlsbD0id2hpdGUiIHRleHQtYW5jaG9yPSJtaWRkbGUiPis8L3RleHQ+PC9zdmc+',
@@ -362,86 +373,184 @@
             iconAnchor: [16, 40],
             popupAnchor: [0, -40]
         });
-        
-        // Function to add markers
+
+        // Helper: get CSRF token from cookie
+        function getCookie(name) {
+            const v = document.cookie.match('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)');
+            return v ? v.pop() : '';
+        }
+
+        // POST a donation offer to the server
+        function postDonation(bankId, bloodGroup, units) {
+            const url = "{% url 'donor_make_donation' %}";
+            const csrftoken = getCookie('csrftoken');
+            const formData = new URLSearchParams();
+            formData.append('bank_id', bankId);
+            formData.append('blood_group', bloodGroup);
+            formData.append('units', units);
+
+            fetch(url, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'X-CSRFToken': csrftoken,
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: formData.toString()
+            })
+            .then(response => {
+                if (!response.ok) {
+                    // try to parse JSON error, otherwise read text
+                    return response.text().then(txt => { throw new Error(txt || 'Server error'); });
+                }
+                return response.json().catch(() => ({}));
+            })
+            .then(data => {
+                const msg = data && data.message ? data.message : (data && data.success ? 'Donation submitted.' : 'Donation submitted.');
+                if (typeof showToast === 'function') {
+                    showToast(msg, data && data.success ? 'success' : 'danger');
+                } else {
+                    alert(msg);
+                }
+            })
+            .catch(err => {
+                console.error('Donation error', err);
+                const msg = (err && err.message) ? err.message : 'Network error while submitting donation.';
+                if (typeof showToast === 'function') {
+                    showToast(msg, 'danger');
+                } else {
+                    alert(msg);
+                }
+            });
+        }
+
+        // Haversine distance in km
+        function haversineKm(lat1, lon1, lat2, lon2) {
+            function toRad(x) { return x * Math.PI / 180; }
+            const R = 6371; // km
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                      Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        // Add markers for banks (optionally a subset)
         function addMarkers(banks) {
-            // Clear existing markers
+            // Remove existing markers (keep tile layer)
             map.eachLayer(function(layer) {
-                if (layer instanceof L.Marker) {
+                if (layer instanceof L.Marker || layer instanceof L.CircleMarker) {
                     map.removeLayer(layer);
                 }
             });
-            
-            if (banks.length === 0) {
-                alert('No blood banks found in this location.');
-                return;
-            }
-            
-            // Add markers for each blood bank
+
             banks.forEach(bank => {
                 const marker = L.marker([bank.lat, bank.lng], { icon: bloodBankIcon }).addTo(map);
-                
-                // Create popup content with inventory
-                let inventoryHtml = '<strong>Available Blood:</strong><br>';
-                let hasInventory = false;
-                for (const [bloodGroup, quantity] of Object.entries(bank.inventory)) {
-                    if (quantity > 0) {
-                        inventoryHtml += `${bloodGroup}: ${quantity} units<br>`;
-                        hasInventory = true;
-                    }
+
+                // inventory table
+                let invHtml = '<div style="max-height:160px; overflow:auto;">';
+                if (bank.inventory_items && bank.inventory_items.length) {
+                    invHtml += '<table style="width:100%; border-collapse:collapse; font-size:0.95em;">';
+                    bank.inventory_items.forEach(item => {
+                        invHtml += `<tr style="border-bottom:1px solid #eee;"><td style="padding:6px;">${item.blood_group}</td><td style="padding:6px;">${item.units}u</td><td style="padding:6px; text-align:right;">₹${parseFloat(item.unit_price).toFixed(2)}</td><td style="padding:6px; width:80px; text-align:right;"><button onclick="postDonation(${bank.id}, '${item.blood_group}', 1)" style="background:#E63946;color:white;border:none;padding:6px 8px;border-radius:6px;cursor:pointer;">Donate</button></td></tr>`;
+                    });
+                    invHtml += '</table>';
+                } else {
+                    invHtml += '<div style="color:#666;">No stock available</div>';
                 }
-                if (!hasInventory) {
-                    inventoryHtml += 'No stock available<br>';
-                }
-                
+                invHtml += '</div>';
+
                 const popupContent = `
-                    <div style="font-family: Arial, sans-serif;">
-                        <h3 style="color: #dc2626; margin: 0 0 10px 0;">${bank.name}</h3>
-                        <p style="margin: 5px 0;"><strong>📍 Address:</strong> ${bank.address}</p>
-                        <p style="margin: 5px 0;"><strong>📞 Phone:</strong> ${bank.phone}</p>
-                        <p style="margin: 5px 0;"><strong>✉️ Email:</strong> ${bank.email}</p>
-                        <hr style="margin: 10px 0;">
-                        <div style="font-size: 0.9em;">${inventoryHtml}</div>
+                    <div style="font-family: Arial, sans-serif; max-width:260px;">
+                        <h3 style="color: #dc2626; margin: 0 0 8px 0;">${bank.name}</h3>
+                        <div style="font-size:0.9em; color:#333;">${bank.address}</div>
+                        <div style="margin-top:6px; font-size:0.9em; color:#333;">📞 <a href="tel:${bank.phone}">${bank.phone}</a></div>
+                        <hr style="margin:8px 0;">
+                        <div style="font-size:0.9em;"><strong>Stock & Prices:</strong>${invHtml}</div>
                     </div>
                 `;
-                
-                marker.bindPopup(popupContent);
+
+                marker.bindPopup(popupContent, { maxWidth: 320 });
             });
-            
-            // Fit map to show all markers
-            if (banks.length > 0) {
-                const group = L.featureGroup(banks.map(bank => 
-                    L.marker([bank.lat, bank.lng])
-                ));
-                map.fitBounds(group.getBounds().pad(0.1));
-            }
         }
-        
-        // Initial load - show all blood banks
-        addMarkers(bloodBanks);
-        
-        // Handle search form submission
+
+        // Populate nearby list element sorted by distance
+        function populateNearbyList(userLat, userLng) {
+            const listEl = document.getElementById('nearby-list');
+            const enriched = bloodBanks.map(bank => Object.assign({}, bank, { distance_km: haversineKm(userLat, userLng, bank.lat, bank.lng) }));
+            enriched.sort((a,b) => a.distance_km - b.distance_km);
+
+            listEl.innerHTML = '';
+            const toShow = enriched.slice(0, 10);
+            toShow.forEach(bank => {
+                const div = document.createElement('div');
+                div.style.padding = '8px 0';
+                div.style.borderBottom = '1px solid #f0f0f0';
+                div.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div style="font-weight:700">${bank.name}</div>
+                        <div style="color:#666">${bank.distance_km.toFixed(1)} km</div>
+                    </div>
+                    <div style="font-size:0.9em; color:#444; margin-top:6px;">${bank.address}</div>
+                `;
+                // append small inventory table
+                const invTable = document.createElement('div');
+                invTable.style.marginTop = '6px';
+                if (bank.inventory_items && bank.inventory_items.length) {
+                    let rows = bank.inventory_items.map(item => `<div style="display:flex; justify-content:space-between; font-size:0.9em; padding:2px 0;"><div>${item.blood_group} (${item.units}u)</div><div>₹${parseFloat(item.unit_price).toFixed(2)}</div><div style="margin-left:8px;"><button onclick="postDonation(${bank.id}, '${item.blood_group}', 1)" style="background:#E63946;color:white;border:none;padding:4px 8px;border-radius:6px;cursor:pointer; font-size:0.85em;">Donate</button></div></div>`).join('');
+                    invTable.innerHTML = rows;
+                } else {
+                    invTable.innerHTML = '<div style="color:#666; font-size:0.9em;">No available stock</div>';
+                }
+                div.appendChild(invTable);
+
+                // clicking on list recenters map
+                div.style.cursor = 'pointer';
+                div.addEventListener('click', function() {
+                    map.setView([bank.lat, bank.lng], 14);
+                });
+
+                listEl.appendChild(div);
+            });
+
+            // Also add markers for nearby banks
+            addMarkers(enriched.slice(0,10));
+        }
+
+        // Try to get user's geolocation
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(function(pos) {
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+                // Add user marker
+                L.circleMarker([lat, lng], { radius: 8, color: '#155724', fillColor: '#28a745', fillOpacity: 0.9 }).addTo(map).bindPopup('You are here').openPopup();
+                map.setView([lat, lng], 12);
+                populateNearbyList(lat, lng);
+            }, function(err) {
+                console.warn('Geolocation error:', err.message);
+                // fallback: show all banks
+                addMarkers(bloodBanks);
+            }, { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 });
+        } else {
+            addMarkers(bloodBanks);
+        }
+
+        // Handle search form submission (filter by city/zip)
         document.getElementById('searchForm').addEventListener('submit', function(e) {
             e.preventDefault();
-            
             const city = document.getElementById('cityInput').value.trim().toLowerCase();
             const zip = document.getElementById('zipInput').value.trim();
-            
-            if (!city && !zip) {
-                // Show all blood banks if no search criteria
-                addMarkers(bloodBanks);
-                return;
-            }
-            
-            // Filter blood banks by city or zip (simple string matching)
-            const filteredBanks = bloodBanks.filter(bank => {
-                const addressLower = bank.address.toLowerCase();
-                const cityMatch = city ? addressLower.includes(city) : true;
-                const zipMatch = zip ? addressLower.includes(zip) : true;
+            if (!city && !zip) { addMarkers(bloodBanks); return; }
+            const filtered = bloodBanks.filter(bank => {
+                const addr = bank.address.toLowerCase();
+                const cityMatch = city ? addr.includes(city) : true;
+                const zipMatch = zip ? addr.includes(zip) : true;
                 return cityMatch && zipMatch;
             });
-            
-            addMarkers(filteredBanks);
+            addMarkers(filtered);
         });
     </script>
 </body>

@@ -167,6 +167,7 @@ class BloodInventory(models.Model):
     blood_bank = models.ForeignKey(BloodBank, on_delete=models.CASCADE, related_name='inventory')
     blood_group = models.CharField(max_length=3, choices=BLOOD_GROUP_CHOICES)
     total_units = models.IntegerField(default=0, verbose_name="Total Units", help_text="Total units of blood available")
+    unit_price = models.DecimalField(max_digits=8, decimal_places=2, default='0.00', help_text="Price per unit (in INR) set by the blood bank for this batch")
     expiry_date = models.DateField()
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='Available')
     batch_number = models.CharField(max_length=100, blank=True)

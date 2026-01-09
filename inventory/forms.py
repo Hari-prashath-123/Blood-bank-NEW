@@ -11,17 +11,19 @@ class BloodInventoryForm(forms.ModelForm):
     """
     class Meta:
         model = BloodInventory
-        fields = ['blood_group', 'total_units', 'expiry_date', 'batch_number', 'collected_date']
+        fields = ['blood_group', 'total_units', 'unit_price', 'expiry_date', 'batch_number', 'collected_date']
         widgets = {
             'expiry_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
             'collected_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
             'blood_group': forms.Select(attrs={'class': 'form-control'}),
             'total_units': forms.NumberInput(attrs={'class': 'form-control', 'min': '1'}),
+            'unit_price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
             'batch_number': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g., BATCH-2026-001'}),
         }
         labels = {
             'blood_group': 'Blood Group',
             'total_units': 'Total Units',
+            'unit_price': 'Unit Price (₹)',
             'expiry_date': 'Expiry Date',
             'batch_number': 'Batch Number',
             'collected_date': 'Collection Date',
@@ -55,14 +57,16 @@ class BloodInventoryUpdateForm(forms.ModelForm):
     """
     class Meta:
         model = BloodInventory
-        fields = ['total_units', 'status', 'expiry_date']
+        fields = ['total_units', 'unit_price', 'status', 'expiry_date']
         widgets = {
             'total_units': forms.NumberInput(attrs={'class': 'form-control', 'min': '0'}),
+            'unit_price': forms.NumberInput(attrs={'class': 'form-control', 'step': '0.01', 'min': '0'}),
             'status': forms.Select(attrs={'class': 'form-control'}),
             'expiry_date': forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}),
         }
         labels = {
             'total_units': 'Total Units',
+            'unit_price': 'Unit Price (₹)',
             'status': 'Status',
             'expiry_date': 'Expiry Date',
         }

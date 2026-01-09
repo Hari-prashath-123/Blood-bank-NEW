@@ -17,6 +17,14 @@
     {% block extra_css %}{% endblock %}
     
     <style>
+        :root {
+            --primary-red: #E63946;
+            --primary-dark: #D62828;
+            --secondary: #F1FAEE;
+            --accent: #A8DADC;
+            --text-dark: #1D3557;
+        }
+        
         * {
             margin: 0;
             padding: 0;
@@ -33,7 +41,7 @@
         
         /* Navbar Styles */
         .navbar {
-            background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+            background: linear-gradient(135deg, var(--primary-red) 0%, var(--primary-dark) 100%);
             color: white;
             box-shadow: 0 4px 15px rgba(0,0,0,0.1);
             position: sticky;
@@ -131,7 +139,7 @@
         .logout-btn {
             padding: 10px 25px;
             background: white;
-            color: #dc2626;
+            color: var(--primary-red);
             border: none;
             border-radius: 8px;
             cursor: pointer;
@@ -143,6 +151,7 @@
         .logout-btn:hover {
             background: #fee2e2;
             transform: translateY(-2px);
+            color: var(--primary-dark);
         }
         
         /* Mobile Menu Toggle */
@@ -167,57 +176,67 @@
             width: 100%;
         }
         
-        /* Messages/Alerts */
-        .messages-container {
-            max-width: 1400px;
-            margin: 20px auto;
-            padding: 0 30px;
+        /* Toast Container */
+        .toast-container {
+            position: fixed;
+            top: 80px;
+            right: 20px;
+            z-index: 1050;
         }
         
-        .alert {
-            padding: 15px 20px;
-            border-radius: 8px;
+        .toast {
+            min-width: 350px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.2);
             margin-bottom: 15px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            font-weight: 500;
-            animation: slideIn 0.3s ease;
+            animation: slideInRight 0.3s ease;
         }
         
-        @keyframes slideIn {
+        @keyframes slideInRight {
             from {
-                transform: translateY(-20px);
+                transform: translateX(100%);
                 opacity: 0;
             }
             to {
-                transform: translateY(0);
+                transform: translateX(0);
                 opacity: 1;
             }
         }
         
-        .alert-success {
-            background: #d1fae5;
-            color: #065f46;
-            border-left: 4px solid #10b981;
+        .toast-header {
+            border-radius: 10px 10px 0 0;
+            font-weight: 600;
+            padding: 12px 15px;
         }
         
-        .alert-error {
-            background: #fee2e2;
-            color: #991b1b;
-            border-left: 4px solid #dc2626;
+        .toast-header.bg-success {
+            background: #10b981 !important;
+            color: white;
         }
         
-        .alert-warning {
-            background: #fef3c7;
-            color: #92400e;
-            border-left: 4px solid #f59e0b;
+        .toast-header.bg-danger {
+            background: var(--primary-red) !important;
+            color: white;
         }
         
-        .alert-info {
-            background: #dbeafe;
-            color: #1e40af;
-            border-left: 4px solid #3b82f6;
+        .toast-header.bg-warning {
+            background: #f59e0b !important;
+            color: white;
+        }
+        
+        .toast-header.bg-info {
+            background: #3b82f6 !important;
+            color: white;
+        }
+        
+        .toast-body {
+            padding: 15px;
+            font-size: 0.95em;
+        }
+        
+        .btn-close-white {
+            filter: brightness(0) invert(1);
         }
         
         /* Footer Styles */
@@ -240,7 +259,7 @@
         .footer-section h3 {
             margin-bottom: 15px;
             font-size: 1.3em;
-            color: #dc2626;
+            color: var(--primary-red);
         }
         
         .footer-section p,
@@ -261,7 +280,7 @@
         }
         
         .footer-section ul li a:hover {
-            color: #dc2626;
+            color: var(--primary-red);
             transform: translateX(5px);
         }
         
@@ -275,7 +294,7 @@
         .contact-icon {
             width: 30px;
             height: 30px;
-            background: #dc2626;
+            background: var(--primary-red);
             border-radius: 50%;
             display: flex;
             align-items: center;
@@ -304,7 +323,7 @@
         }
         
         .social-link:hover {
-            background: #dc2626;
+            background: var(--primary-red);
             transform: translateY(-3px);
         }
         
@@ -326,7 +345,7 @@
                 top: 70px;
                 left: 0;
                 right: 0;
-                background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+                background: linear-gradient(135deg, var(--primary-red) 0%, var(--primary-dark) 100%);
                 flex-direction: column;
                 padding: 20px;
                 display: none;
@@ -382,7 +401,7 @@
                 <li><a href="{% url 'dashboard' %}">🏠 Dashboard</a></li>
                 
                 {% if user.role == 'Donor' %}
-                    <li><a href="{% url 'donor_dashboard' %}">🗺️ Find Blood Banks</a></li>
+                    <li><a href="{% url 'find_blood_banks_map' %}">🗺️ Find Blood Banks</a></li>
                     <li><a href="#">📋 My Donations</a></li>
                     <li><a href="#">📅 Donation Schedule</a></li>
                 
@@ -395,7 +414,7 @@
                     <li><a href="{% url 'view_inventory' %}">📦 Inventory</a></li>
                     <li><a href="{% url 'add_blood_stock' %}">➕ Add Stock</a></li>
                     <li><a href="{% url 'view_blood_requests' %}">📨 Requests</a></li>
-                    <li><a href="{% url 'record_donation' %}">💉 Record Donation</a></li>
+                    <!-- Record Donation moved to donor portal; removed from Blood Bank menu -->
                     <li><a href="{% url 'view_donations' %}">📋 View Donations</a></li>
                 {% endif %}
             </ul>
@@ -419,25 +438,35 @@
         </div>
     </nav>
     
-    <!-- Messages -->
-    {% if messages %}
-    <div class="messages-container">
+    <!-- Toast Notifications Container -->
+    <div class="toast-container" aria-live="polite" aria-atomic="true">
+        {% if messages %}
         {% for message in messages %}
-        <div class="alert alert-{{ message.tags }}">
-            {% if message.tags == 'success' %}
-                ✅
-            {% elif message.tags == 'error' %}
-                ❌
-            {% elif message.tags == 'warning' %}
-                ⚠️
-            {% elif message.tags == 'info' %}
-                ℹ️
-            {% endif %}
-            {{ message }}
+        <div class="toast align-items-center border-0" role="alert" aria-live="assertive" aria-atomic="true" data-bs-autohide="true" data-bs-delay="5000">
+            <div class="toast-header {% if message.tags == 'success' %}bg-success{% elif message.tags == 'error' %}bg-danger{% elif message.tags == 'warning' %}bg-warning{% elif message.tags == 'info' %}bg-info{% else %}bg-secondary{% endif %}">
+                <strong class="me-auto">
+                    {% if message.tags == 'success' %}
+                        ✅ Success
+                    {% elif message.tags == 'error' %}
+                        ❌ Error
+                    {% elif message.tags == 'warning' %}
+                        ⚠️ Warning
+                    {% elif message.tags == 'info' %}
+                        ℹ️ Information
+                    {% else %}
+                        📢 Notice
+                    {% endif %}
+                </strong>
+                <small>Just now</small>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast" aria-label="Close"></button>
+            </div>
+            <div class="toast-body">
+                {{ message }}
+            </div>
         </div>
         {% endfor %}
+        {% endif %}
     </div>
-    {% endif %}
     
     <!-- Main Content -->
     <main class="main-content">
@@ -500,11 +529,11 @@
             
             <div class="footer-section">
                 <h3>Emergency Helpline</h3>
-                <p style="font-size: 1.5em; font-weight: bold; color: #dc2626; margin: 10px 0;">
+                <p style="font-size: 1.5em; font-weight: bold; color: var(--primary-red); margin: 10px 0;">
                     📞 1-800-BLOOD-24
                 </p>
                 <p>Available 24/7 for emergency blood requests</p>
-                <div style="margin-top: 20px; padding: 15px; background: rgba(220, 38, 38, 0.1); border-radius: 8px;">
+                <div style="margin-top: 20px; padding: 15px; background: rgba(230, 57, 70, 0.1); border-radius: 8px;">
                     <strong>Did you know?</strong><br>
                     One donation can save up to 3 lives!
                 </div>
@@ -528,14 +557,119 @@
             });
         }
         
-        // Auto-hide messages after 5 seconds
-        const alerts = document.querySelectorAll('.alert');
-        alerts.forEach(alert => {
-            setTimeout(() => {
-                alert.style.transition = 'opacity 0.5s ease';
-                alert.style.opacity = '0';
-                setTimeout(() => alert.remove(), 500);
-            }, 5000);
+        // Initialize and show all toasts
+        document.addEventListener('DOMContentLoaded', function() {
+            const toastElements = document.querySelectorAll('.toast');
+            toastElements.forEach(function(toastElement) {
+                const toast = new bootstrap.Toast(toastElement);
+                toast.show();
+            });
+        });
+        
+        // Helper: get CSRF token from cookie
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    // Does this cookie string begin with the name we want?
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+
+        // Show dynamic toast
+        function showToast(type, message) {
+            const container = document.querySelector('.toast-container');
+            const toastId = 'toast-' + Date.now();
+            const headerClass = type === 'success' ? 'bg-success' : type === 'error' ? 'bg-danger' : type === 'warning' ? 'bg-warning' : 'bg-info';
+            const title = type === 'success' ? '✅ Success' : type === 'error' ? '❌ Error' : type === 'warning' ? '⚠️ Warning' : 'ℹ️ Info';
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'toast align-items-center border-0';
+            wrapper.setAttribute('role','alert');
+            wrapper.setAttribute('aria-live','assertive');
+            wrapper.setAttribute('aria-atomic','true');
+            wrapper.setAttribute('data-bs-autohide','true');
+            wrapper.setAttribute('data-bs-delay','5000');
+            wrapper.innerHTML = `
+                <div class="toast-header ${headerClass}">
+                    <strong class="me-auto">${title}</strong>
+                    <small>Just now</small>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast" aria-label="Close"></button>
+                </div>
+                <div class="toast-body">${message}</div>
+            `;
+            container.appendChild(wrapper);
+            const btoast = new bootstrap.Toast(wrapper);
+            btoast.show();
+            // remove after hidden
+            wrapper.addEventListener('hidden.bs.toast', () => wrapper.remove());
+        }
+
+        // Generic AJAX form handler for forms with class 'ajax-form'
+        document.addEventListener('DOMContentLoaded', function() {
+            function updateRequestUI(requestId, newStatus) {
+                // Update bloodbank list item if present
+                const li = document.getElementById('req-' + requestId);
+                if (li) {
+                    const badge = li.querySelector('.status-badge');
+                    if (badge) badge.textContent = newStatus.replace('_',' ');
+                }
+
+                // Update hospital tracking card if present
+                const card = document.getElementById('request-' + requestId);
+                if (card) {
+                    const progress = card.querySelector('.progress-bar');
+                    const lastUpdated = card.querySelector('.last-updated span:last-child');
+                    if (progress) {
+                        progress.className = 'progress-bar';
+                        if (newStatus === 'On_Route') progress.classList.add('onroute');
+                        else if (newStatus === 'Delivered') progress.classList.add('delivered');
+                        else if (newStatus === 'Approved') progress.classList.add('approved');
+                        else if (newStatus === 'Pending') progress.classList.add('pending');
+                    }
+                    if (lastUpdated) lastUpdated.textContent = new Date().toLocaleString();
+                }
+            }
+
+            document.querySelectorAll('form.ajax-form').forEach(function(form) {
+                form.addEventListener('submit', function(e) {
+                    e.preventDefault();
+                    const url = form.action;
+                    const method = form.method.toUpperCase() || 'POST';
+                    const formData = new FormData(form);
+                    const headers = {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': getCookie('csrftoken')
+                    };
+
+                    fetch(url, { method, body: formData, headers })
+                        .then(resp => resp.json())
+                        .then(data => {
+                            if (data.status === 'success') {
+                                showToast('success', data.message || 'Success');
+                                if (data.request_id && data.new_status) updateRequestUI(data.request_id, data.new_status);
+                                // Optionally remove request element on rejection
+                                if (data.new_status === 'Rejected') {
+                                    const el = document.getElementById('req-' + data.request_id);
+                                    if (el) el.remove();
+                                }
+                            } else {
+                                showToast('error', data.message || 'An error occurred');
+                            }
+                        })
+                        .catch(err => {
+                            showToast('error', 'Network error');
+                            console.error(err);
+                        });
+                });
+            });
         });
     </script>
     

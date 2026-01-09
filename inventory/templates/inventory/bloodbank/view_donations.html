@@ -5,12 +5,58 @@
 {% block content %}
 <div class="container mt-5">
   <h2>Donations</h2>
-  <ul>
-    {% for d in donations %}
-      <li>{{ d.donor }} — {{ d.blood_group }} — {{ d.units_donated }} units</li>
-    {% empty %}
-      <li>No donations recorded.</li>
-    {% endfor %}
-  </ul>
+  {% if unit_records %}
+    <div class="table-responsive">
+      <table class="table table-striped">
+        <thead>
+          <tr>
+            <th>Unit #</th>
+            <th>Donation ID</th>
+            <th>Date</th>
+            <th>Donor</th>
+            <th>Phone</th>
+            <th>Email</th>
+            <th>Blood Group</th>
+            <th>Hemoglobin</th>
+            <th>BP</th>
+            <th>Weight (kg)</th>
+            <th>Status</th>
+            <th>Notes</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for u in unit_records %}
+          <tr>
+            <td>{{ u.unit_number }}</td>
+            <td>#{{ u.donation.id }}</td>
+            <td>{{ u.donation_date|date:"M d, Y H:i" }}</td>
+            <td>{{ u.donor_name }}</td>
+            <td>{{ u.donor_phone }}</td>
+            <td>{{ u.donor_email }}</td>
+            <td>{{ u.blood_group }}</td>
+            <td>{{ u.hemoglobin|default:'N/A' }}</td>
+            <td>{{ u.blood_pressure|default:'N/A' }}</td>
+            <td>{{ u.weight|default:'N/A' }}</td>
+            <td>{{ u.status }}</td>
+            <td>{{ u.notes|default:'-' }}</td>
+            <td>
+              {% if u.status == 'Pending Approval' %}
+                <form method="post" action="{% url 'approve_donation' u.donation.id %}">
+                  {% csrf_token %}
+                  <button type="submit" class="btn btn-sm btn-success">Approve</button>
+                </form>
+              {% else %}
+                -
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>No donations recorded.</p>
+  {% endif %}
 </div>
 {% endblock %}

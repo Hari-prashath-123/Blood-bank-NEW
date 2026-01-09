@@ -5,7 +5,13 @@ from django.contrib import messages
 from django.views.decorators.http import require_http_methods
 from django.utils import timezone
 from django.db.models import Sum, Q
-from .models import User, BloodInventory, BloodRequest, BloodBank, Hospital, Donation
+from django.db import transaction
+from django.http import JsonResponse
+from django.core.exceptions import ValidationError
+from functools import wraps
+from datetime import timedelta
+import json
+from .models import User, BloodInventory, BloodRequest, BloodBank, Hospital, Donation, Donor
 from .forms import (
     BloodInventoryForm, 
     BloodInventoryUpdateForm, 
@@ -13,6 +19,56 @@ from .forms import (
     DonationForm,
     HospitalBloodRequestForm
 )
+
+
+# ==================== CUSTOM ROLE DECORATORS ====================
+
+def is_bloodbank(view_func):
+    """
+    Decorator to ensure only BloodBank users can access the view
+    """
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            messages.error(request, 'You must be logged in to access this page.')
+            return redirect('login')
+        if request.user.role != 'BloodBank':
+            messages.error(request, 'Access denied. This page is for Blood Banks only.')
+            return redirect('dashboard')
+        return view_func(request, *args, **kwargs)
+    return wrapper
+
+
+def is_hospital(view_func):
+    """
+    Decorator to ensure only Hospital users can access the view
+    """
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            messages.error(request, 'You must be logged in to access this page.')
+            return redirect('login')
+        if request.user.role != 'Hospital':
+            messages.error(request, 'Access denied. This page is for Hospitals only.')
+            return redirect('dashboard')
+        return view_func(request, *args, **kwargs)
+    return wrapper
+
+
+def is_donor(view_func):
+    """
+    Decorator to ensure only Donor users can access the view
+    """
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            messages.error(request, 'You must be logged in to access this page.')
+            return redirect('login')
+        if request.user.role != 'Donor':
+            messages.error(request, 'Access denied. This page is for Donors only.')
+            return redirect('dashboard')
+        return view_func(request, *args, **kwargs)
+    return wrapper
 
 
 @require_http_methods(["GET", "POST"])
@@ -150,13 +206,11 @@ def dashboard_view(request):
 
 
 @login_required
+@is_donor
 def donor_dashboard(request):
     """
     Donor dashboard view with map integration
     """
-    if request.user.role != 'Donor':
-        messages.error(request, 'Access denied. This page is for donors only.')
-        return redirect('dashboard')
     
     # Get donor's donation history
     donations = request.user.donations.all()[:5]  # Last 5 donations
@@ -175,13 +229,11 @@ def donor_dashboard(request):
 
 
 @login_required
+@is_hospital
 def hospital_dashboard(request):
     """
     Hospital dashboard view
     """
-    if request.user.role != 'Hospital':
-        messages.error(request, 'Access denied. This page is for hospitals only.')
-        return redirect('dashboard')
     
     try:
         hospital = request.user.hospital_profile
@@ -207,13 +259,11 @@ def hospital_dashboard(request):
 
 
 @login_required
+@is_bloodbank
 def bloodbank_dashboard(request):
     """
     Blood Bank dashboard view
     """
-    if request.user.role != 'BloodBank':
-        messages.error(request, 'Access denied. This page is for blood banks only.')
-        return redirect('dashboard')
     
     try:
         blood_bank = request.user.blood_bank_profile
@@ -249,13 +299,11 @@ def bloodbank_dashboard(request):
 # ==================== BLOOD BANK INVENTORY VIEWS ====================
 
 @login_required
+@is_bloodbank
 def add_blood_stock(request):
     """
     Blood Bank: Add new blood stock to inventory
     """
-    if request.user.role != 'BloodBank':
-        messages.error(request, 'Access denied. Only blood banks can add stock.')
-        return redirect('dashboard')
     
     try:
         blood_bank = request.user.blood_bank_profile
@@ -282,13 +330,11 @@ def add_blood_stock(request):
 
 
 @login_required
+@is_bloodbank
 def view_inventory(request):
     """
     Blood Bank: View all inventory items
     """
-    if request.user.role != 'BloodBank':
-        messages.error(request, 'Access denied. Only blood banks can view inventory.')
-        return redirect('dashboard')
     
     try:
         blood_bank = request.user.blood_bank_profile
@@ -317,14 +363,56 @@ def view_inventory(request):
         return render(request, 'inventory/dashboard/generic.html')
 
 
+
 @login_required
+@is_bloodbank
+@require_http_methods(["POST"])
+def approve_donation(request, donation_id):
+    """
+    Blood Bank: Approve a pending donation and convert it into inventory
+    """
+    try:
+        blood_bank = request.user.blood_bank_profile
+    except Exception:
+        messages.error(request, 'Blood Bank profile not found.')
+        return redirect('view_donations')
+
+    donation = get_object_or_404(Donation, id=donation_id, blood_bank=blood_bank)
+
+    if donation.status == 'Approved':
+        messages.info(request, 'Donation already approved.')
+        return redirect('view_donations')
+
+    try:
+        with transaction.atomic():
+            # create a BloodInventory entry representing the donated units
+            inv = BloodInventory.objects.create(
+                blood_bank=blood_bank,
+                blood_group=donation.blood_group,
+                total_units=donation.units_donated,
+                expiry_date=(donation.date_donated.date() + timedelta(days=35)),
+                collected_date=donation.date_donated.date(),
+                batch_number=f"DON-{donation.id}",
+                unit_price=0.00,
+            )
+
+            donation.status = 'Approved'
+            donation.save()
+
+        messages.success(request, f'Donation #{donation.id} approved and added to inventory ({inv.total_units} units).')
+        return redirect('view_donations')
+
+    except Exception as e:
+        messages.error(request, f'Error approving donation: {str(e)}')
+        return redirect('view_donations')
+
+
+@login_required
+@is_bloodbank
 def update_blood_stock(request, inventory_id):
     """
     Blood Bank: Update existing blood stock quantity
     """
-    if request.user.role != 'BloodBank':
-        messages.error(request, 'Access denied. Only blood banks can update stock.')
-        return redirect('dashboard')
     
     try:
         blood_bank = request.user.blood_bank_profile
@@ -352,13 +440,11 @@ def update_blood_stock(request, inventory_id):
 
 
 @login_required
+@is_bloodbank
 def delete_blood_stock(request, inventory_id):
     """
     Blood Bank: Delete blood stock entry
     """
-    if request.user.role != 'BloodBank':
-        messages.error(request, 'Access denied.')
-        return redirect('dashboard')
     
     try:
         blood_bank = request.user.blood_bank_profile
@@ -376,13 +462,11 @@ def delete_blood_stock(request, inventory_id):
 # ==================== BLOOD REQUEST VIEWS ====================
 
 @login_required
+@is_bloodbank
 def view_blood_requests(request):
     """
     Blood Bank: View all incoming blood requests from hospitals
     """
-    if request.user.role != 'BloodBank':
-        messages.error(request, 'Access denied. Only blood banks can view requests.')
-        return redirect('dashboard')
     
     try:
         blood_bank = request.user.blood_bank_profile
@@ -420,14 +504,11 @@ def view_blood_requests(request):
 
 
 @login_required
+@is_bloodbank
 def approve_blood_request(request, request_id):
     """
-    Blood Bank: Approve a blood request
+    Blood Bank: Approve a blood request with atomic transaction and inventory validation
     """
-    if request.user.role != 'BloodBank':
-        messages.error(request, 'Access denied.')
-        return redirect('dashboard')
-    
     try:
         blood_bank = request.user.blood_bank_profile
         blood_request = get_object_or_404(BloodRequest, id=request_id, blood_bank=blood_bank)
@@ -436,49 +517,35 @@ def approve_blood_request(request, request_id):
             messages.warning(request, 'This request has already been processed.')
             return redirect('view_blood_requests')
         
-        # Check if blood bank has sufficient stock
-        available_stock = blood_bank.inventory.filter(
+        # Check available stock (do NOT decrement here; decrement happens at delivery)
+        inventory_items = blood_bank.inventory.filter(
             blood_group=blood_request.blood_group,
             status='Available'
-        ).aggregate(total=Sum('total_units'))['total'] or 0
-        
+        ).order_by('expiry_date')
+
+        available_stock = inventory_items.aggregate(total=Sum('total_units'))['total'] or 0
+
         if available_stock < blood_request.units_needed:
-            messages.error(request, f'Insufficient stock. Available: {available_stock} units, Needed: {blood_request.units_needed} units.')
+            messages.error(request,
+                f'Insufficient Stock. Available: {available_stock} units, Needed: {blood_request.units_needed} units.')
             return redirect('view_blood_requests')
-        
-        # Approve request
+
+        # Mark request as Approved (inventory will be decremented upon delivery confirmation)
         blood_request.status = 'Approved'
         blood_request.approved_date = timezone.now()
-        
+
         # Add remarks if provided
         if request.method == 'POST':
             remarks = request.POST.get('remarks', '')
             if remarks:
                 blood_request.remarks = remarks
-        
+
         blood_request.save()
-        
-        # Deduct from inventory
-        remaining_units = blood_request.units_needed
-        inventory_items = blood_bank.inventory.filter(
-            blood_group=blood_request.blood_group,
-            status='Available'
-        ).order_by('expiry_date')
-        
-        for item in inventory_items:
-            if remaining_units <= 0:
-                break
-            
-            if item.total_units >= remaining_units:
-                item.total_units -= remaining_units
-                remaining_units = 0
-            else:
-                remaining_units -= item.total_units
-                item.total_units = 0
-            
-            item.save()
-        
-        messages.success(request, f'Request from {blood_request.hospital.hospital_name} has been approved.')
+
+        success_msg = f'Request from {blood_request.hospital.hospital_name} has been approved.'
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'status': 'success', 'message': success_msg, 'request_id': blood_request.id, 'new_status': blood_request.status})
+        messages.success(request, success_msg)
         return redirect('view_blood_requests')
     
     except Exception as e:
@@ -487,13 +554,111 @@ def approve_blood_request(request, request_id):
 
 
 @login_required
+@is_bloodbank
+@require_http_methods(["POST"])
+def set_request_on_route(request, request_id):
+    """
+    Blood Bank: Mark an approved request as On Route (dispatch)
+    """
+    try:
+        blood_bank = request.user.blood_bank_profile
+        blood_request = get_object_or_404(BloodRequest, id=request_id, blood_bank=blood_bank)
+
+        if blood_request.status != 'Approved':
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'message': 'Only approved requests can be dispatched.'}, status=400)
+            messages.warning(request, 'Only approved requests can be dispatched.')
+            return redirect('view_blood_requests')
+
+        blood_request.status = 'On_Route'
+        blood_request.save()
+
+        success_msg = f'Request #{blood_request.id} is now On Route.'
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'status': 'success', 'message': success_msg, 'request_id': blood_request.id, 'new_status': blood_request.status})
+        messages.success(request, success_msg)
+        return redirect('view_blood_requests')
+
+    except Exception as e:
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+        messages.error(request, f'Error dispatching request: {str(e)}')
+        return redirect('view_blood_requests')
+
+
+@login_required
+@is_hospital
+@require_http_methods(["POST"])
+def confirm_delivery(request, request_id):
+    """
+    Hospital: Confirm delivery of a request. This will decrement inventory atomically.
+    """
+    try:
+        hospital = request.user.hospital_profile
+        blood_request = get_object_or_404(BloodRequest, id=request_id, hospital=hospital)
+
+        if blood_request.status != 'On_Route':
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return JsonResponse({'status': 'error', 'message': 'Only On Route requests can be confirmed as delivered.'}, status=400)
+            messages.warning(request, 'Only On Route requests can be confirmed as delivered.')
+            return redirect('track_blood_requests')
+
+        blood_bank = blood_request.blood_bank
+
+        # Decrement inventory atomically at delivery confirmation
+        with transaction.atomic():
+            inventory_items = blood_bank.inventory.filter(
+                blood_group=blood_request.blood_group,
+                status='Available'
+            ).select_for_update().order_by('expiry_date')
+
+            available_stock = sum(item.total_units for item in inventory_items)
+            if available_stock < blood_request.units_needed:
+                # Cannot fulfill at delivery time
+                blood_request.status = 'Rejected'
+                blood_request.remarks = 'Insufficient stock at delivery time.'
+                blood_request.save()
+                if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                    return JsonResponse({'status': 'error', 'message': 'Insufficient stock at delivery confirmation.', 'request_id': blood_request.id, 'new_status': blood_request.status}, status=400)
+                messages.error(request, 'Insufficient stock at delivery confirmation. Request rejected.')
+                return redirect('track_blood_requests')
+
+            remaining_units = blood_request.units_needed
+            for item in inventory_items:
+                if remaining_units <= 0:
+                    break
+                if item.total_units >= remaining_units:
+                    item.total_units -= remaining_units
+                    remaining_units = 0
+                else:
+                    remaining_units -= item.total_units
+                    item.total_units = 0
+                item.save()
+
+            # Mark delivered
+            blood_request.status = 'Delivered'
+            blood_request.delivered_date = timezone.now()
+            blood_request.save()
+
+        success_msg = f'Request #{blood_request.id} marked as Delivered.'
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'status': 'success', 'message': success_msg, 'request_id': blood_request.id, 'new_status': blood_request.status})
+        messages.success(request, success_msg)
+        return redirect('track_blood_requests')
+
+    except Exception as e:
+        if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'status': 'error', 'message': str(e)}, status=500)
+        messages.error(request, f'Error confirming delivery: {str(e)}')
+        return redirect('track_blood_requests')
+
+
+@login_required
+@is_bloodbank
 def reject_blood_request(request, request_id):
     """
     Blood Bank: Reject a blood request
     """
-    if request.user.role != 'BloodBank':
-        messages.error(request, 'Access denied.')
-        return redirect('dashboard')
     
     try:
         blood_bank = request.user.blood_bank_profile
@@ -523,13 +688,11 @@ def reject_blood_request(request, request_id):
 
 
 @login_required
+@is_bloodbank
 def mark_request_delivered(request, request_id):
     """
     Blood Bank: Mark a blood request as delivered
     """
-    if request.user.role != 'BloodBank':
-        messages.error(request, 'Access denied.')
-        return redirect('dashboard')
     
     try:
         blood_bank = request.user.blood_bank_profile
@@ -553,90 +716,138 @@ def mark_request_delivered(request, request_id):
 
 # ==================== DONATION VIEWS ====================
 
+
 @login_required
-def record_donation(request):
+@is_donor
+def donor_make_donation(request):
     """
-    Blood Bank: Record a new blood donation
+    Donor: Create a donation offer to a Blood Bank (status Pending Approval).
+    Accepts POST (bank_id, blood_group, units). Returns JSON for AJAX or redirects.
     """
-    if request.user.role != 'BloodBank':
-        messages.error(request, 'Access denied. Only blood banks can record donations.')
-        return redirect('dashboard')
-    
+    if request.method != 'POST':
+        messages.error(request, 'Invalid request method.')
+        return redirect('donor_dashboard')
+
+    bank_id = request.POST.get('bank_id') or request.POST.get('blood_bank')
+    blood_group = request.POST.get('blood_group')
+    units = int(request.POST.get('units') or 1)
+
     try:
-        blood_bank = request.user.blood_bank_profile
-    except:
-        messages.error(request, 'Blood Bank profile not found.')
-        return redirect('dashboard')
-    
-    if request.method == 'POST':
-        form = DonationForm(request.POST)
-        if form.is_valid():
-            donation = form.save(commit=False)
-            donation.blood_bank = blood_bank
-            donation.save()
-            
-            # Automatically add to inventory
-            BloodInventory.objects.create(
-                blood_bank=blood_bank,
-                blood_group=donation.blood_group,
-                total_units=donation.units_donated,
-                expiry_date=timezone.now().date() + timezone.timedelta(days=35),  # Blood shelf life ~35 days
-                collected_date=donation.date_donated.date(),
-                batch_number=f"DON-{donation.id}"
-            )
-            
-            messages.success(request, f'Donation from {donation.donor.username} recorded successfully and added to inventory.')
-            return redirect('bloodbank_dashboard')
-    else:
-        form = DonationForm()
-    
-    context = {
-        'form': form,
-        'blood_bank': blood_bank,
-    }
-    return render(request, 'inventory/bloodbank/record_donation.html', context)
+        blood_bank = BloodBank.objects.get(id=bank_id)
+    except BloodBank.DoesNotExist:
+        if request.is_ajax() or request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'success': False, 'message': 'Selected blood bank not found.'}, status=404)
+        messages.error(request, 'Selected blood bank not found.')
+        return redirect('donor_dashboard')
+
+    # Check donor profile and eligibility (90 days)
+    try:
+        donor_profile = request.user.donor_profile
+    except Exception:
+        if request.is_ajax() or request.headers.get('x-requested-with') == 'XMLHttpRequest':
+            return JsonResponse({'success': False, 'message': 'Donor profile not found.'}, status=400)
+        messages.error(request, 'Donor profile not found.')
+        return redirect('donor_dashboard')
+
+    if donor_profile.last_donation_date:
+        days_since_last = (timezone.now().date() - donor_profile.last_donation_date).days
+        if days_since_last < 90:
+            days_remaining = 90 - days_since_last
+            msg = f'You must wait 3 months between donations. Please wait {days_remaining} more days.'
+            if request.is_ajax() or request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return JsonResponse({'success': False, 'message': msg}, status=400)
+            messages.error(request, msg)
+            return redirect('donor_dashboard')
+
+    # Create Donation (pending approval)
+    donation = Donation.objects.create(
+        donor=request.user,
+        blood_bank=blood_bank,
+        blood_group=blood_group,
+        units_donated=units,
+        date_donated=timezone.now(),
+        status='Pending Approval',
+        next_eligible_date=(timezone.now().date() + timedelta(days=90))
+    )
+
+    # Update donor profile last_donation_date to today
+    donor_profile.last_donation_date = donation.date_donated.date()
+    donor_profile.save()
+
+    success_msg = 'Donation created and is pending approval by the blood bank.'
+    if request.is_ajax() or request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return JsonResponse({'success': True, 'message': success_msg})
+
+    messages.success(request, success_msg)
+    return redirect('donor_dashboard')
 
 
 @login_required
+@is_bloodbank
 def view_donations(request):
     """
     Blood Bank: View all donations
     """
-    if request.user.role != 'BloodBank':
-        messages.error(request, 'Access denied.')
-        return redirect('dashboard')
-    
-    try:
-        blood_bank = request.user.blood_bank_profile
-        donations = blood_bank.donations.all().order_by('-donation_date')
-        
-        # Statistics
-        total_donations = donations.count()
-        total_units = donations.aggregate(total=Sum('units_donated'))['total'] or 0
-        
-        context = {
-            'blood_bank': blood_bank,
-            'donations': donations,
-            'total_donations': total_donations,
-            'total_units': total_units,
-        }
-        return render(request, 'inventory/bloodbank/view_donations.html', context)
-    
-    except Exception as e:
-        messages.error(request, 'Blood Bank profile not found.')
-        return redirect('dashboard')
+    # Ensure the logged-in user has a BloodBank profile; create a default one if missing
+    blood_bank = getattr(request.user, 'blood_bank_profile', None)
+    if not blood_bank:
+        try:
+            blood_bank = BloodBank.objects.create(
+                user=request.user,
+                blood_bank_name=f"{request.user.username}'s Blood Bank",
+                address=request.user.address or 'Address not provided',
+                latitude=0.0,
+                longitude=0.0,
+                phone_number=request.user.phone_number or '+0000000000',
+                email=request.user.email or f"{request.user.username}@example.com",
+                license_number=f"REG-BB-{request.user.id}",
+            )
+            messages.info(request, 'Blood Bank profile was missing; a default profile has been created. Please update your profile details.')
+        except Exception as e:
+            messages.error(request, 'Blood Bank profile not found and could not be created.')
+            return redirect('dashboard')
+
+    donations = blood_bank.donations.all().order_by('-date_donated')
+
+    # Statistics
+    total_donations = donations.count()
+    total_units = donations.aggregate(total=Sum('units_donated'))['total'] or 0
+
+    context = {
+        'blood_bank': blood_bank,
+        'donations': donations,
+        # Expand per-unit records for detailed per-unit listing
+        'unit_records': [
+            {
+                'donation': donation,
+                'donor_name': donation.donor.get_full_name() or donation.donor.username,
+                'donor_phone': getattr(donation.donor, 'phone_number', ''),
+                'donor_email': getattr(donation.donor, 'email', ''),
+                'blood_group': donation.blood_group,
+                'donation_date': donation.date_donated,
+                'status': donation.status,
+                'hemoglobin': donation.hemoglobin_level,
+                'blood_pressure': donation.blood_pressure,
+                'weight': donation.weight,
+                'notes': donation.notes,
+                'unit_number': i + 1,
+            }
+            for donation in donations for i in range(max(1, donation.units_donated))
+        ],
+        'total_donations': total_donations,
+        'total_units': total_units,
+    }
+    return render(request, 'inventory/bloodbank/view_donations.html', context)
 
 
 # ==================== HOSPITAL VIEWS ====================
 
 @login_required
+@is_hospital
 def search_blood_inventory(request):
     """
     Hospital: Search for blood inventory by blood group
     """
-    if request.user.role != 'Hospital':
-        messages.error(request, 'Access denied. Only hospitals can search blood inventory.')
-        return redirect('dashboard')
     
     try:
         hospital = request.user.hospital_profile
@@ -691,13 +902,11 @@ def search_blood_inventory(request):
 
 
 @login_required
+@is_hospital
 def create_blood_request(request, blood_bank_id):
     """
     Hospital: Create a blood request to a specific blood bank
     """
-    if request.user.role != 'Hospital':
-        messages.error(request, 'Access denied. Only hospitals can request blood.')
-        return redirect('dashboard')
     
     try:
         hospital = request.user.hospital_profile
@@ -765,14 +974,70 @@ def create_blood_request(request, blood_bank_id):
         return redirect('search_blood_inventory')
 
 
+
 @login_required
+@is_hospital
+@require_http_methods(["POST"])
+def quick_create_blood_request(request, blood_bank_id):
+    """
+    Hospital: Quickly create a blood request from search results (POST)
+    """
+    try:
+        hospital = request.user.hospital_profile
+        blood_bank = get_object_or_404(BloodBank, id=blood_bank_id)
+
+        blood_group = request.POST.get('blood_group')
+        units_needed = request.POST.get('units_needed') or request.POST.get('units') or 1
+        is_emergency = request.POST.get('is_emergency') == 'on'
+        reason = request.POST.get('reason', '')
+
+        if not blood_group:
+            messages.error(request, 'Blood group is required to create a request.')
+            return redirect('search_blood_inventory')
+
+        try:
+            units_needed = int(units_needed)
+            if units_needed <= 0:
+                messages.error(request, 'Units needed must be greater than 0.')
+                return redirect('search_blood_inventory')
+        except ValueError:
+            messages.error(request, 'Invalid units value.')
+            return redirect('search_blood_inventory')
+
+        # Check available stock (informational)
+        available_stock = blood_bank.inventory.filter(
+            blood_group=blood_group,
+            status='Available'
+        ).aggregate(total=Sum('total_units'))['total'] or 0
+
+        if available_stock < units_needed:
+            messages.warning(request,
+                f'Blood bank has only {available_stock} units available. Your request will be pending approval.')
+
+        blood_request = BloodRequest.objects.create(
+            hospital=hospital,
+            blood_bank=blood_bank,
+            blood_group=blood_group,
+            units_needed=units_needed,
+            is_emergency=is_emergency,
+            reason=reason,
+            status='Pending'
+        )
+
+        messages.success(request, f'Blood request created successfully. Request ID: {blood_request.id}')
+        return redirect('track_blood_requests')
+
+    except Exception as e:
+        messages.error(request, f'Error creating request: {str(e)}')
+        return redirect('search_blood_inventory')
+
+
+@login_required
+@is_hospital
 def track_blood_requests(request):
     """
     Hospital: Track status of all blood requests
     """
-    if request.user.role != 'Hospital':
-        messages.error(request, 'Access denied. Only hospitals can track requests.')
-        return redirect('dashboard')
     
     try:
         hospital = request.user.hospital_profile
@@ -821,13 +1086,11 @@ def track_blood_requests(request):
 
 
 @login_required
+@is_hospital
 def view_request_detail(request, request_id):
     """
     Hospital: View detailed information about a specific blood request
     """
-    if request.user.role != 'Hospital':
-        messages.error(request, 'Access denied.')
-        return redirect('dashboard')
     
     try:
         hospital = request.user.hospital_profile
@@ -849,13 +1112,11 @@ def view_request_detail(request, request_id):
 
 
 @login_required
+@is_hospital
 def cancel_blood_request(request, request_id):
     """
     Hospital: Cancel a pending blood request
     """
-    if request.user.role != 'Hospital':
-        messages.error(request, 'Access denied.')
-        return redirect('dashboard')
     
     try:
         hospital = request.user.hospital_profile
@@ -878,51 +1139,117 @@ def cancel_blood_request(request, request_id):
 
 
 @login_required
+@is_hospital
 def nearby_blood_banks(request):
     """
     Hospital: View all nearby blood banks on a map/list
     """
-    if request.user.role != 'Hospital':
-        messages.error(request, 'Access denied.')
-        return redirect('dashboard')
-    
+    # Ensure hospital profile exists for the logged-in user
+    hospital = getattr(request.user, 'hospital_profile', None)
+    if not hospital:
+        # Create a default hospital profile if missing (handles older accounts)
+        try:
+            hospital = Hospital.objects.create(
+                user=request.user,
+                hospital_name=f"{request.user.username}'s Hospital",
+                latitude=0.0,
+                longitude=0.0,
+                phone_number=request.user.phone_number if request.user.phone_number else '+0000000000',
+                email=request.user.email if request.user.email else f"{request.user.username}@example.com",
+                address=request.user.address if request.user.address else 'Address not provided',
+                registration_number=f"REG-{request.user.id}-{request.user.username[:5].upper()}"
+            )
+            messages.info(request, 'Hospital profile was missing; a default profile has been created. Please update your profile details.')
+        except Exception as e:
+            messages.error(request, 'Hospital profile not found and could not be created.')
+            return render(request, 'inventory/dashboard/generic.html')
+
+    # Get all active blood banks
+    blood_banks = BloodBank.objects.filter(is_active=True)
+
+    blood_banks_with_distance = []
+    for blood_bank in blood_banks:
+        # Calculate distance
+        lat_diff = abs(float(hospital.latitude) - float(blood_bank.latitude))
+        long_diff = abs(float(hospital.longitude) - float(blood_bank.longitude))
+        distance = round((lat_diff + long_diff) * 111, 2)  # Rough km approximation
+
+        # Get inventory summary and full inventory items
+        inventory_qs = blood_bank.inventory.all().order_by('blood_group', 'expiry_date')
+        inventory_summary = {}
+        for item in inventory_qs.filter(status='Available'):
+            if item.blood_group not in inventory_summary:
+                inventory_summary[item.blood_group] = 0
+            inventory_summary[item.blood_group] += item.total_units
+
+        blood_banks_with_distance.append({
+            'blood_bank': blood_bank,
+            'distance': distance,
+            'inventory_summary': inventory_summary,
+            'inventory_items': inventory_qs,  # full queryset for template details
+        })
+
+    # Sort by distance
+    blood_banks_with_distance = sorted(blood_banks_with_distance, key=lambda x: x['distance'])
+
+    context = {
+        'hospital': hospital,
+        'blood_banks': blood_banks_with_distance,
+    }
+    return render(request, 'inventory/hospital/nearby_banks.html', context)
+
+
+# ==================== DONOR VIEWS ====================
+
+@login_required
+@is_donor
+def find_blood_banks_map(request):
+    """
+    Donor: Find blood banks on an interactive map using Leaflet.js
+    """
     try:
-        hospital = request.user.hospital_profile
+        # Get all active blood banks with their location data
+        blood_banks = BloodBank.objects.filter(is_active=True).select_related('user')
         
-        # Get all active blood banks
-        blood_banks = BloodBank.objects.filter(is_active=True)
-        
-        blood_banks_with_distance = []
-        for blood_bank in blood_banks:
-            # Calculate distance
-            lat_diff = abs(float(hospital.latitude) - float(blood_bank.latitude))
-            long_diff = abs(float(hospital.longitude) - float(blood_bank.longitude))
-            distance = round((lat_diff + long_diff) * 111, 2)  # Rough km approximation
-            
-            # Get inventory summary
-            inventory_summary = {}
-            for item in blood_bank.inventory.filter(status='Available'):
-                if item.blood_group not in inventory_summary:
-                    inventory_summary[item.blood_group] = 0
-                inventory_summary[item.blood_group] += item.total_units
-            
-            blood_banks_with_distance.append({
-                'blood_bank': blood_bank,
-                'distance': distance,
-                'inventory_summary': inventory_summary,
+        # Prepare data for JavaScript map
+        blood_banks_data = []
+        for bank in blood_banks:
+            # Get inventory items for this blood bank (include pricing)
+            inventory_items_qs = bank.inventory.filter(status='Available').order_by('blood_group', 'expiry_date')
+            total_units = sum(item.total_units for item in inventory_items_qs)
+
+            inventory_items = []
+            for item in inventory_items_qs:
+                inventory_items.append({
+                    'blood_group': item.blood_group,
+                    'units': item.total_units,
+                    'unit_price': float(item.unit_price) if item.unit_price is not None else 0.0,
+                    'expiry_date': item.expiry_date.strftime('%Y-%m-%d'),
+                    'status': item.status,
+                    'batch_number': item.batch_number or '',
+                })
+
+            blood_banks_data.append({
+                'id': bank.id,
+                'name': bank.blood_bank_name,
+                'latitude': float(bank.latitude),
+                'longitude': float(bank.longitude),
+                'address': bank.address,
+                'phone': bank.phone_number,
+                'email': bank.email,
+                'website': bank.website or '',
+                'total_units': total_units,
+                'inventory_items': inventory_items,
+                'established': bank.established_date.strftime('%Y-%m-%d') if bank.established_date else 'N/A',
             })
         
-        # Sort by distance
-        blood_banks_with_distance = sorted(blood_banks_with_distance, key=lambda x: x['distance'])
-        
         context = {
-            'hospital': hospital,
-            'blood_banks': blood_banks_with_distance,
+            'blood_banks': blood_banks,
+            'blood_banks_json': json.dumps(blood_banks_data),  # Convert to JSON string
         }
-        return render(request, 'inventory/hospital/nearby_banks.html', context)
+        
+        return render(request, 'inventory/donor/find_blood_bank.html', context)
     
     except Exception as e:
-        messages.error(request, 'Hospital profile not found.')
-        return render(request, 'inventory/dashboard/generic.html')
-
-
+        messages.error(request, f'Error loading map: {str(e)}')
+        return redirect('donor_dashboard')

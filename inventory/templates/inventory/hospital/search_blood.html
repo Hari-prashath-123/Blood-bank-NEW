@@ -5,6 +5,54 @@
 {% block content %}
 <div class="container mt-5">
   <h2>Search Blood Inventory</h2>
-  <p>Search form goes here.</p>
+
+  <form method="get" action="" class="row g-3 align-items-end mb-4">
+    <div class="col-auto">
+      <label for="blood_group" class="form-label">Blood Group</label>
+      <select id="blood_group" name="blood_group" class="form-select">
+        <option value="">-- Select Blood Group --</option>
+        {% for code,label in blood_groups %}
+          <option value="{{ code }}" {% if blood_group == code %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <div class="col-auto">
+      <label for="units_needed" class="form-label">Units Needed (optional)</label>
+      <input type="number" min="1" id="units_needed" name="units_needed" class="form-control" placeholder="e.g. 2" value="{{ request.GET.units_needed|default_if_none:'' }}">
+    </div>
+
+    <div class="col-auto">
+      <button type="submit" class="btn btn-lg" style="background: var(--primary-red); color: white;">🔍 Search</button>
+    </div>
+  </form>
+
+  {% if search_performed %}
+    <h4>Search Results</h4>
+    {% if results %}
+      <div class="list-group">
+        {% for item in results %}
+          <div class="list-group-item d-flex justify-content-between align-items-center">
+            <div>
+              <strong>{{ item.blood_bank.blood_bank_name }}</strong>
+              <div class="text-muted">{{ item.blood_bank.address }}</div>
+              <div class="small mt-1">Available Units: <span class="fw-bold">{{ item.available_units }}</span> • Distance: {{ item.distance }} km</div>
+            </div>
+            <div class="text-end">
+              <form method="post" action="{% url 'quick_create_blood_request' item.blood_bank.id %}">
+                {% csrf_token %}
+                <input type="hidden" name="blood_group" value="{{ blood_group }}">
+                <input type="hidden" name="units_needed" value="{{ request.GET.units_needed|default_if_none:1 }}">
+                <button type="submit" class="btn btn-outline-primary">Request</button>
+              </form>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="alert alert-warning mt-3">No blood banks found matching your search.</div>
+    {% endif %}
+  {% endif %}
+
 </div>
 {% endblock %}
